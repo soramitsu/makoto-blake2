@@ -1,0 +1,30 @@
+/// Compute unkeyed sequential BLAKE2b with a digest as long as the output slice.
+pub fn blake2b(data: &[u8], out: &mut [u8]) -> bool
+    ensures result == (0 < out.len() && out.len() <= 64)
+    ensures !result ==> out == old(out);
+
+/// Hash exactly the initialized prefix of a caller-owned buffer.
+pub fn blake2b_prefix(data: &[u8], used: usize, out: &mut [u8]) -> bool
+    ensures result == (used <= data.len() && 0 < out.len() && out.len() <= 64)
+    ensures !result ==> out == old(out);
+
+/// Unkeyed BLAKE2b-256 state. Copying the state forks a message prefix.
+#[derive(Copy)]
+pub struct Stream {
+    h: [u64; 8],
+    words: [u64; 16],
+    bytes: u64,
+}
+
+/// Initialize an empty message.
+pub fn start() -> Stream
+    ensures result.bytes == 0;
+
+/// Append one byte. A full 64-bit byte counter rejects further input atomically.
+pub fn push(s: &mut Stream, byte: u8) -> bool
+    ensures result == (old(s).bytes < u64::MAX)
+    ensures result ==> s.bytes == old(s).bytes + 1
+    ensures !result ==> s == old(s);
+
+/// Return the raw 32-byte digest of this prefix. Further pushes can extend it.
+pub fn finish(s: &Stream) -> [u8; 32];
