@@ -2,6 +2,8 @@
 
 Unkeyed sequential BLAKE2b with caller-selected digest widths from 1 to 64 bytes and incremental BLAKE2b-256 and BLAKE2b-512.
 
+The `blake2s256` function hashes a byte slice with unkeyed RFC 7693 BLAKE2s-256.
+
 ## Modules
 
 - [blake2](src/blake2.spec.mkt) · [implementation](src/blake2.mkt)

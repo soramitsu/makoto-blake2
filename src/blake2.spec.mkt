@@ -50,3 +50,6 @@ pub fn update512(s: &mut Stream512, data: &[u8], start: usize, end: usize) -> bo
     ensures !result ==> s == old(s);
 pub fn push512(s: &mut Stream512, byte: u8) -> bool;
 pub fn finish512(s: &Stream512) -> [u8; 64];
+
+/// Hash a complete message with the unkeyed RFC 7693 BLAKE2s-256 function.
+pub fn blake2s256(data: &[u8]) -> [u8; 32];

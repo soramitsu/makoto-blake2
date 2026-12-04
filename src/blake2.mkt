@@ -923,3 +923,337 @@ fn personalized_256_resumes_after_a_full_block() {
     assert initial && last;
     assert actual == expected;
 }
+
+// RFC 7693 BLAKE2s uses 32-bit words and ten rounds.
+const IV32: [u32; 8] = [
+    0x6a09e667,
+    0xbb67ae85,
+    0x3c6ef372,
+    0xa54ff53a,
+    0x510e527f,
+    0x9b05688c,
+    0x1f83d9ab,
+    0x5be0cd19,
+];
+fn ror32(word: u32, bits: u32) -> u32
+    requires 0 < bits < 32
+{
+    (word >> bits) | (word <<% (32 - bits))
+}
+
+fn mix32(v: &mut [u32; 16], a: usize, b: usize, c: usize, d: usize, x: u32, y: u32)
+    requires a < 16 && b < 16 && c < 16 && d < 16
+{
+    v[a] = v[a] +% v[b] +% x;
+    v[d] = ror32(v[d] ^ v[a], 16);
+    v[c] = v[c] +% v[d];
+    v[b] = ror32(v[b] ^ v[c], 12);
+    v[a] = v[a] +% v[b] +% y;
+    v[d] = ror32(v[d] ^ v[a], 8);
+    v[c] = v[c] +% v[d];
+    v[b] = ror32(v[b] ^ v[c], 7);
+}
+
+fn compress32(h: &mut [u32; 8], m: &[u32; 16], count: u64, last: bool) {
+    let mut v: [u32; 16] = [0; 16];
+    let iv = IV32;
+    let mut i: usize = 0;
+    while i < 8
+        invariant i <= 8
+        decreases 8 - i
+    {
+        v[i] = h[i];
+        v[i + 8] = iv[i];
+        i += 1;
+    }
+    v[12] ^= count as% u32;
+    v[13] ^= (count >> 32) as u32;
+    if last {
+        v[14] = !v[14];
+    }
+    let schedule = SIGMA;
+    let mut round: usize = 0;
+    while round < 10
+        invariant round <= 10
+        decreases 10 - round
+    {
+        let p = round * 16;
+        mix32(&mut v, 0, 4, 8, 12, m[schedule[p + 0] as usize], m[schedule[p + 1] as usize]);
+        mix32(&mut v, 1, 5, 9, 13, m[schedule[p + 2] as usize], m[schedule[p + 3] as usize]);
+        mix32(&mut v, 2, 6, 10, 14, m[schedule[p + 4] as usize], m[schedule[p + 5] as usize]);
+        mix32(&mut v, 3, 7, 11, 15, m[schedule[p + 6] as usize], m[schedule[p + 7] as usize]);
+        mix32(&mut v, 0, 5, 10, 15, m[schedule[p + 8] as usize], m[schedule[p + 9] as usize]);
+        mix32(&mut v, 1, 6, 11, 12, m[schedule[p + 10] as usize], m[schedule[p + 11] as usize]);
+        mix32(&mut v, 2, 7, 8, 13, m[schedule[p + 12] as usize], m[schedule[p + 13] as usize]);
+        mix32(&mut v, 3, 4, 9, 14, m[schedule[p + 14] as usize], m[schedule[p + 15] as usize]);
+
+        round += 1;
+    }
+    i = 0;
+    while i < 8
+        invariant i <= 8
+        decreases 8 - i
+    {
+        h[i] = h[i] ^ v[i] ^ v[i + 8];
+        i += 1;
+    }
+}
+
+pub fn blake2s256(data: &[u8]) -> [u8; 32] {
+    let mut h = IV32;
+    h[0] ^= 0x01010020;
+    let mut at: usize = 0;
+    let mut last = false;
+    while !last
+        invariant at <= data.len()
+        decreases (data.len() - at) + (if last { 0 } else { 1 })
+    {
+        let left = data.len() - at;
+        let count = if left < 64 { left } else { 64usize };
+        let mut words = [0u32; 16];
+        let mut i: usize = 0;
+        while i < count
+            decreases count - i
+        {
+            words[i / 4] |= (data[at + i] as u32) <<% (((i % 4) * 8) as u32);
+            i += 1;
+        }
+        at += count;
+        last = at == data.len();
+        compress32(&mut h, &words, at as u64, last);
+    }
+    let mut out = [0u8; 32];
+    let mut i: usize = 0;
+    while i < 32
+        decreases 32 - i
+    {
+        out[i] = (h[i / 4] >> (((i % 4) * 8) as u32)) as% u8;
+        i += 1;
+    }
+    out
+}
+#[test]
+fn blake2s_block_and_finalization_boundaries() {
+    let data0 = b"";
+    let digest0 = blake2s256(&data0);
+    assert digest0
+        == [
+            105,
+            33,
+            122,
+            48,
+            121,
+            144,
+            128,
+            148,
+            225,
+            17,
+            33,
+            208,
+            66,
+            53,
+            74,
+            124,
+            31,
+            85,
+            182,
+            72,
+            44,
+            161,
+            165,
+            30,
+            27,
+            37,
+            13,
+            253,
+            30,
+            208,
+            238,
+            249,
+        ];
+    let data3 = b"abc";
+    let digest3 = blake2s256(&data3);
+    assert digest3
+        == [
+            80,
+            140,
+            94,
+            140,
+            50,
+            124,
+            20,
+            226,
+            225,
+            167,
+            43,
+            163,
+            78,
+            235,
+            69,
+            47,
+            55,
+            69,
+            139,
+            32,
+            158,
+            214,
+            58,
+            41,
+            77,
+            153,
+            155,
+            76,
+            134,
+            103,
+            89,
+            130,
+        ];
+    let data63 = [0xa5u8; 63];
+    let digest63 = blake2s256(&data63);
+    assert digest63
+        == [
+            166,
+            82,
+            145,
+            40,
+            10,
+            228,
+            54,
+            233,
+            127,
+            179,
+            54,
+            44,
+            248,
+            45,
+            16,
+            106,
+            153,
+            180,
+            104,
+            233,
+            116,
+            169,
+            166,
+            211,
+            239,
+            249,
+            229,
+            33,
+            211,
+            95,
+            60,
+            14,
+        ];
+    let data64 = [0xa5u8; 64];
+    let digest64 = blake2s256(&data64);
+    assert digest64
+        == [
+            102,
+            194,
+            141,
+            194,
+            95,
+            144,
+            124,
+            225,
+            181,
+            177,
+            231,
+            159,
+            20,
+            150,
+            153,
+            207,
+            199,
+            112,
+            142,
+            194,
+            58,
+            134,
+            254,
+            54,
+            111,
+            195,
+            107,
+            217,
+            43,
+            215,
+            245,
+            81,
+        ];
+    let data65 = [0xa5u8; 65];
+    let digest65 = blake2s256(&data65);
+    assert digest65
+        == [
+            252,
+            170,
+            96,
+            157,
+            169,
+            2,
+            136,
+            167,
+            233,
+            67,
+            75,
+            100,
+            178,
+            169,
+            222,
+            36,
+            135,
+            169,
+            112,
+            204,
+            87,
+            75,
+            129,
+            159,
+            236,
+            107,
+            255,
+            134,
+            239,
+            68,
+            125,
+            145,
+        ];
+    let data128 = [0xa5u8; 128];
+    let digest128 = blake2s256(&data128);
+    assert digest128
+        == [
+            80,
+            230,
+            63,
+            218,
+            253,
+            10,
+            177,
+            188,
+            18,
+            41,
+            184,
+            17,
+            28,
+            75,
+            123,
+            97,
+            107,
+            201,
+            205,
+            115,
+            162,
+            211,
+            220,
+            213,
+            164,
+            110,
+            71,
+            197,
+            233,
+            73,
+            27,
+            58,
+        ];
+}
