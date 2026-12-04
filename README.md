@@ -33,3 +33,5 @@ blake2 = { path = "../blake2" }
 ```sh
 python3 conformance/compare.py --kamotsu /path/to/kamotsu
 ```
+
+The 512-bit stream also supports 16-byte BLAKE2b personalization and bounded range updates for the PLONK verification-key binding.

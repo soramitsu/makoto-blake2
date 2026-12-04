@@ -666,6 +666,96 @@ pub fn start512() -> Stream512 {
     h[0] ^= 0x01010040;
     Stream512 { inner: Stream { h: h, words: [0u64; 16], bytes: 0 } }
 }
+pub fn start512_personal(person: &[u8; 16]) -> Stream512 {
+    let mut s = start512();
+    let words = load_block(&person, 0, 16);
+    s.inner.h[6] ^= words[0];
+    s.inner.h[7] ^= words[1];
+    s
+}
+
+pub fn update512(s: &mut Stream512, data: &[u8], start: usize, end: usize) -> bool {
+    let ok = update(&mut s.inner, &data, start, end);
+    ok
+}
+
+#[test]
+fn personalized_512_digest_and_range_rollback() {
+    let domain: [u8; 16] = [73, 114, 111, 104, 97, 45, 80, 108, 111, 110, 107, 86, 75, 45, 118, 50];
+    let mut s = start512_personal(&domain);
+    let data: [u8; 3] = [97, 98, 99];
+    let bad = update512(&mut s, &data, 0, 4);
+    let first = update512(&mut s, &data, 0, 1);
+    let rest = update512(&mut s, &data, 1, 3);
+    let digest = finish512(&s);
+    let expected: [u8; 64] = [
+        49,
+        193,
+        245,
+        193,
+        203,
+        227,
+        163,
+        132,
+        80,
+        7,
+        2,
+        240,
+        94,
+        250,
+        75,
+        48,
+        126,
+        90,
+        95,
+        73,
+        242,
+        5,
+        224,
+        253,
+        171,
+        111,
+        108,
+        173,
+        42,
+        183,
+        39,
+        79,
+        167,
+        155,
+        68,
+        186,
+        209,
+        206,
+        188,
+        117,
+        144,
+        77,
+        124,
+        255,
+        227,
+        4,
+        72,
+        66,
+        211,
+        167,
+        191,
+        198,
+        254,
+        176,
+        176,
+        112,
+        146,
+        67,
+        172,
+        42,
+        180,
+        149,
+        3,
+        244,
+    ];
+    assert !bad && first && rest && digest == expected;
+}
 pub fn push512(s: &mut Stream512, byte: u8) -> bool {
     let ok = push(&mut s.inner, byte);
     ok

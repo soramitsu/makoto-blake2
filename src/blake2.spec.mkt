@@ -40,5 +40,10 @@ pub struct Stream512 {
 }
 
 pub fn start512() -> Stream512;
+/// Initialize unkeyed BLAKE2b-512 with the 16-byte personalization field.
+pub fn start512_personal(person: &[u8; 16]) -> Stream512;
+/// Append a checked range. An invalid range or a full counter preserves the state.
+pub fn update512(s: &mut Stream512, data: &[u8], start: usize, end: usize) -> bool
+    ensures !result ==> s == old(s);
 pub fn push512(s: &mut Stream512, byte: u8) -> bool;
 pub fn finish512(s: &Stream512) -> [u8; 64];
