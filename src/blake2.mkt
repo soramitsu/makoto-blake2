@@ -283,6 +283,14 @@ pub fn start() -> Stream {
     Stream { h: h, words: [0u64; 16], bytes: 0 }
 }
 
+pub fn start_personal(person: &[u8; 16]) -> Stream {
+    let mut state = start();
+    let words = load_block(&person, 0, 16);
+    state.h[6] ^= words[0];
+    state.h[7] ^= words[1];
+    state
+}
+
 pub fn push(s: &mut Stream, byte: u8) -> bool {
     if s.bytes == u64::MAX {
         return false;
@@ -825,4 +833,93 @@ fn range_updates_match_byte_pushes_at_every_block_join_and_refuse_atomically() {
     let before = saturated;
     let overflow = update(&mut saturated, &data, 3, 5);
     assert !overflow && saturated == before;
+}
+
+#[test]
+fn personalized_256_resumes_after_a_full_block() {
+    let domain: [u8; 16] = [80, 73, 80, 65, 45, 118, 50, 45, 67, 105, 114, 99, 68, 101, 115, 99];
+    let mut state = start_personal(&domain);
+    let empty = finish(&state);
+    let empty_expected: [u8; 32] = [
+        51,
+        173,
+        189,
+        0,
+        181,
+        16,
+        101,
+        137,
+        5,
+        166,
+        238,
+        204,
+        57,
+        37,
+        165,
+        234,
+        43,
+        9,
+        200,
+        141,
+        78,
+        77,
+        215,
+        38,
+        190,
+        203,
+        178,
+        10,
+        238,
+        86,
+        123,
+        141,
+    ];
+    let mut data = [0u8; 129];
+    let mut i: usize = 0;
+    while i < 129
+        decreases 129 - i
+    {
+        data[i] = i as u8;
+        i += 1;
+    }
+    let initial = update(&mut state, &data, 0, 128);
+    let last = push(&mut state, data[128]);
+    let actual = finish(&state);
+    let expected: [u8; 32] = [
+        41,
+        170,
+        236,
+        245,
+        207,
+        204,
+        149,
+        109,
+        241,
+        46,
+        239,
+        67,
+        32,
+        199,
+        221,
+        18,
+        251,
+        236,
+        7,
+        31,
+        77,
+        65,
+        37,
+        124,
+        153,
+        173,
+        150,
+        108,
+        35,
+        0,
+        234,
+        245,
+    ];
+    assert empty == empty_expected;
+    assert initial && last;
+    assert actual == expected;
 }

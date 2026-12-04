@@ -35,3 +35,5 @@ python3 conformance/compare.py --kamotsu /path/to/kamotsu
 ```
 
 The 512-bit stream also supports 16-byte BLAKE2b personalization and bounded range updates for the PLONK verification-key binding.
+
+Use `start_personal` for a 32-byte digest with a 16-byte BLAKE2b personalization, then append data with `update` and read the digest with `finish`.
