@@ -1,6 +1,6 @@
-# BLAKE2b digests and streaming BLAKE2b-256
+# BLAKE2b digests and streaming hashes
 
-Unkeyed sequential BLAKE2b with caller-selected digest widths from 1 to 64 bytes and incremental BLAKE2b-256.
+Unkeyed sequential BLAKE2b with caller-selected digest widths from 1 to 64 bytes and incremental BLAKE2b-256 and BLAKE2b-512.
 
 ## Modules
 

@@ -615,3 +615,37 @@ fn full_stream_preserves_state() {
     let ok = push(&mut state, 42);
     assert !ok && saved == state;
 }
+
+pub fn start512() -> Stream512 {
+    let mut h = IV;
+    h[0] ^= 0x01010040;
+    Stream512 { inner: Stream { h: h, words: [0u64; 16], bytes: 0 } }
+}
+pub fn push512(s: &mut Stream512, byte: u8) -> bool {
+    let ok = push(&mut s.inner, byte);
+    ok
+}
+pub fn finish512(s: &Stream512) -> [u8; 64] {
+    let mut h = s.inner.h;
+    compress(&mut h, &s.inner.words, s.inner.bytes, true);
+    let mut out = [0u8; 64];
+    write_digest(&h, &mut out);
+    out
+}
+#[test]
+fn streamed_512_crosses_a_full_block() {
+    let mut initial = start512();
+    let data = [170u8; 129];
+    let mut i: usize = 0;
+    while i < data.len()
+        decreases data.len() - i
+    {
+        let ok = push512(&mut initial, data[i]);
+        assert ok;
+        i += 1;
+    }
+    let digest = finish512(&initial);
+    let mut expected = [0u8; 64];
+    let ok = blake2b(&data, &mut expected);
+    assert ok && expected == digest;
+}

@@ -28,3 +28,13 @@ pub fn push(s: &mut Stream, byte: u8) -> bool
 
 /// Return the raw 32-byte digest of this prefix. Further pushes can extend it.
 pub fn finish(s: &Stream) -> [u8; 32];
+
+/// BLAKE2b-512 streaming state. The type preserves the selected digest length.
+#[derive(Copy)]
+pub struct Stream512 {
+    inner: Stream,
+}
+
+pub fn start512() -> Stream512;
+pub fn push512(s: &mut Stream512, byte: u8) -> bool;
+pub fn finish512(s: &Stream512) -> [u8; 64];
