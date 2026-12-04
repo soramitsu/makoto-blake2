@@ -26,6 +26,10 @@ pub fn push(s: &mut Stream, byte: u8) -> bool
     ensures result ==> s.bytes == old(s).bytes + 1
     ensures !result ==> s == old(s);
 
+/// Append the byte range [start, end). Invalid ranges and counter overflow leave the state untouched.
+pub fn update(s: &mut Stream, data: &[u8], start: usize, end: usize) -> bool
+    ensures !result ==> s == old(s);
+
 /// Return the raw 32-byte digest of this prefix. Further pushes can extend it.
 pub fn finish(s: &Stream) -> [u8; 32];
 

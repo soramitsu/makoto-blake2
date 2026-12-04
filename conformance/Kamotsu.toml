@@ -1,0 +1,10 @@
+[package]
+name = "blake2_stream_check"
+version = "0.1.0"
+edition = "2027"
+[toolchain]
+makoto = "0.1.0"
+[dependencies]
+blake2 = { path = ".." }
+[capabilities]
+io = true

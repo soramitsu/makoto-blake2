@@ -1,0 +1,55 @@
+fn main() -> u8
+    uses io
+{
+    let selector = match read_byte() {
+        Some(v) => v,
+        None => {
+            return 1;
+        }
+    };
+    if selector > 1 {
+        return 2;
+    }
+    let mut data = [0u8; 32768];
+    let mut i: usize = 0;
+    while i < data.len()
+        decreases data.len() - i
+    {
+        data[i] = (17 * i + i / 128) as% u8;
+        i += 1;
+    }
+    let mut state = blake2::start();
+    let mut round: usize = 0;
+    while round < 512
+        decreases 512 - round
+    {
+        if selector == 1 {
+            let ok = blake2::update(&mut state, &data, 0, data.len());
+            if !ok {
+                return 3;
+            }
+        } else {
+            let mut at: usize = 0;
+            while at < data.len()
+                decreases data.len() - at
+            {
+                let ok = blake2::push(&mut state, data[at]);
+                if !ok {
+                    return 3;
+                }
+                at += 1;
+            }
+        }
+        round += 1;
+    }
+    let digest = blake2::finish(&state);
+    i = 0;
+    while i < digest.len()
+        decreases digest.len() - i
+    {
+        print_uint(digest[i] as u64);
+        println();
+        i += 1;
+    }
+    0
+}

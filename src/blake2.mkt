@@ -300,6 +300,36 @@ pub fn push(s: &mut Stream, byte: u8) -> bool {
     true
 }
 
+pub fn update(s: &mut Stream, data: &[u8], start: usize, end: usize) -> bool {
+    if start > end || end > data.len() || (end - start) as u64 > u64::MAX - s.bytes {
+        return false;
+    }
+    let mut at = start;
+    // Complete the pending partial block without compressing a possible final block.
+    while at < end && s.bytes % 128 != 0
+        decreases end - at
+    {
+        let offset = (s.bytes % 128) as usize;
+        s.words[offset / 8] |= (data[at] as u64) <<% ((offset % 8) as u32 * 8);
+        s.bytes += 1;
+        at += 1;
+    }
+    while at < end
+        decreases end - at
+    {
+        if s.bytes != 0 {
+            let block = s.words;
+            let count = s.bytes;
+            compress(&mut s.h, &block, count, false);
+        }
+        let count = if end - at < 128 { end - at } else { 128usize };
+        s.words = load_block(&data, at, count);
+        s.bytes += count as u64;
+        at += count;
+    }
+    true
+}
+
 pub fn finish(s: &Stream) -> [u8; 32] {
     let mut h = s.h;
     compress(&mut h, &s.words, s.bytes, true);
@@ -313,6 +343,21 @@ fn load_block(data: &[u8], at: usize, size: usize) -> [u64; 16]
 {
     let mut words: [u64; 16] = [0; 16];
     let mut i: usize = 0;
+    while size - i >= 8
+        invariant i <= size
+        decreases size - i
+    {
+        let p = at + i;
+        words[i / 8] = data[p] as u64
+            | ((data[p + 1] as u64) <<% 8)
+            | ((data[p + 2] as u64) <<% 16)
+            | ((data[p + 3] as u64) <<% 24)
+            | ((data[p + 4] as u64) <<% 32)
+            | ((data[p + 5] as u64) <<% 40)
+            | ((data[p + 6] as u64) <<% 48)
+            | ((data[p + 7] as u64) <<% 56);
+        i += 8;
+    }
     while i < size
         invariant i <= size
         decreases size - i
@@ -648,4 +693,46 @@ fn streamed_512_crosses_a_full_block() {
     let mut expected = [0u8; 64];
     let ok = blake2b(&data, &mut expected);
     assert ok && expected == digest;
+}
+
+#[test]
+fn range_updates_match_byte_pushes_at_every_block_join_and_refuse_atomically() {
+    let mut data = [0u8; 390];
+    let mut i: usize = 0;
+    while i < data.len()
+        decreases data.len() - i
+    {
+        data[i] = (i * 17 + 9) as% u8;
+        i += 1;
+    }
+    let mut expected = start();
+    i = 4;
+    while i < 389
+        decreases 389 - i
+    {
+        let added = push(&mut expected, data[i]);
+        assert added;
+        i += 1;
+    }
+    let digest = finish(&expected);
+    let splits = [4usize, 5, 11, 131, 132, 133, 259, 260, 261, 388, 389];
+    i = 0;
+    while i < splits.len()
+        decreases splits.len() - i
+    {
+        let mut s = start();
+        let a = update(&mut s, &data, 4, splits[i]);
+        let b = update(&mut s, &data, splits[i], splits[i]);
+        let c = update(&mut s, &data, splits[i], 389);
+        let invalid = update(&mut s, &data, 8, 7);
+        let outside = update(&mut s, &data, 4, 391);
+        let actual = finish(&s);
+        assert a && b && c && !invalid && !outside && actual == digest;
+        i += 1;
+    }
+    let mut saturated = start();
+    saturated.bytes = u64::MAX - 1;
+    let before = saturated;
+    let overflow = update(&mut saturated, &data, 3, 5);
+    assert !overflow && saturated == before;
 }

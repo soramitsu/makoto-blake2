@@ -26,3 +26,10 @@ blake2 = { path = "../blake2" }
 ## License
 
 [Apache License 2.0](LICENSE).
+
+
+`blake2::update` appends a byte range to a BLAKE2b-256 stream. It preserves the pending final block when an update ends on a 128-byte boundary. Invalid ranges and counter overflow leave the stream unchanged. The 16 MiB comparison checks the per-byte and range APIs against Python's BLAKE2b implementation and measures each checked binary invocation using child process CPU time.
+
+```sh
+python3 conformance/compare.py --kamotsu /path/to/kamotsu
+```
